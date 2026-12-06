@@ -1,0 +1,13 @@
+body { background: #f5f6f8; }
+.hero { background: linear-gradient(135deg, #111827 0%, #1f3a5f 100%); color: #fff; padding: 5rem 0; }
+.hero .accent { color: #f59e0b; }
+.step-num { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #f59e0b; color: #111827;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.stat-card { border-left: 4px solid #f59e0b; }
+.navbar-brand span { color: #f59e0b; }
+
+@media print {
+  nav, footer { display: none !important; }
+  body { background: #fff; }
+  .card { box-shadow: none !important; border: 0 !important; }
+}
