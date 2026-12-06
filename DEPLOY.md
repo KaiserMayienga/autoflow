@@ -46,7 +46,7 @@ os.environ["CORS_ALLOWED_ORIGINS"] = "https://<your-site>.netlify.app"   # fill 
 from django.core.wsgi import get_wsgi_application
 application = get_wsgi_application()
 ```
-6. Click **Reload**. Check: `https://<user>.pythonanywhere.com/api/services/` should return 401 (locked).
+6. Click **Reload**. Check: `https://<user>.pythonanywhere.com/api/requests/` should return 401 (locked); `/api/services/` returns the public service list.
 
 ## 3. Frontend on Netlify (your machine)
 ```bash

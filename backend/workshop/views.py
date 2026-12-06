@@ -9,7 +9,7 @@ from rest_framework import permissions
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 
 from .auth import MAX_AGE, SALT  # noqa: F401
 from .models import SERVICES, InventoryItem, Invoice, PartUsage, ServiceRequest, Technician
@@ -20,6 +20,23 @@ from .serializers import (InventoryItemSerializer, InvoiceSerializer, PartUsageS
 class ServiceRequestViewSet(viewsets.ModelViewSet):
     serializer_class = ServiceRequestSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_permissions(self):
+        if self.action == "create":  # public booking from the website; everything else needs a token
+            return [permissions.AllowAny()]
+        return super().get_permissions()
+
+    def get_throttles(self):
+        if self.action == "create" and not self.request.auth:
+            self.throttle_scope = "booking"
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
+
+    def perform_create(self, serializer):
+        if self.request.auth:
+            serializer.save(source="STAFF")
+        else:  # public bookings are tagged as website and cannot choose a technician
+            serializer.save(source="WEBSITE", technician=None)
 
     def get_queryset(self):
         qs = ServiceRequest.objects.select_related("vehicle__customer", "technician", "invoice")
@@ -37,8 +54,11 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
 
 
 @api_view(["GET"])
+@authentication_classes([])
+@permission_classes([permissions.AllowAny])
 def services_list(request):
-    return Response([{"name": n, "description": d} for n, d in SERVICES])
+    return Response([{"name": s["name"], "description": s["description"], "safety_check": s["safety_check"]}
+                     for s in SERVICES])
 
 
 class TechnicianViewSet(viewsets.ModelViewSet):

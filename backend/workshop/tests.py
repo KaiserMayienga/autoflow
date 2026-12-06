@@ -21,7 +21,7 @@ class RequestApiTests(APITestCase):
         body = {
             "customer": {"full_name": "Alex Mwangi", "email": "alex@example.com", "phone": "+254700000000"},
             "vehicle": {"registration": "kda 123a", "make": "Toyota", "model": "Axio", "year": 2018},
-            "service_type": "General Maintenance",
+            "service_type": "General maintenance",
             "description": "Routine servicing.",
             "appointment_date": (date.today() + timedelta(days=1)).isoformat(),
         }
@@ -74,7 +74,7 @@ class OperationsTests(APITestCase):
         body = {
             "customer": {"full_name": "Jane Wanjiru", "email": "jane@example.com", "phone": "+254722000000"},
             "vehicle": {"registration": "KCB 456B", "make": "Mazda", "model": "Demio", "year": 2016},
-            "service_type": "Oil & Filter Change", "description": "Oil change.",
+            "service_type": "Oil service", "description": "Oil change.",
             "appointment_date": (date.today() + timedelta(days=1)).isoformat(),
         }
         self.req = self.client.post("/api/requests/", body, format="json").data["id"]
@@ -133,7 +133,7 @@ class AccessTests(_Base):
         return self.client.post("/api/auth/login/", {"password": pw}, format="json")
 
     def test_api_requires_token(self):
-        for url in ("/api/requests/", "/api/services/", "/api/invoices/", "/api/inventory/"):
+        for url in ("/api/requests/", "/api/invoices/", "/api/inventory/", "/api/technicians/", "/api/parts-used/"):
             self.assertEqual(self.client.get(url).status_code, 401)
 
     def test_login_flow(self):
@@ -150,3 +150,64 @@ class AccessTests(_Base):
     @override_settings(SHARED_PASSWORD="")
     def test_locked_when_no_password_configured(self):
         self.assertEqual(self.login("").status_code, 401)
+
+
+# ---- Phase 1: public booking endpoints (no token) ----
+from django.core.cache import cache  # noqa: E402
+
+from .models import Customer, Technician  # noqa: E402
+
+
+class PublicBookingTests(_Base):
+    def setUp(self):
+        cache.clear()  # throttle counters live in the cache
+
+    def body(self, **kw):
+        b = {
+            "customer": {"full_name": "Web Customer", "email": "web@example.com", "phone": "+254733000000"},
+            "vehicle": {"registration": "KDD 789C", "make": "Subaru", "model": "Forester", "year": 2017},
+            "service_type": "Brakes", "description": "Brakes squeal when I stop.",
+            "appointment_date": (date.today() + timedelta(days=2)).isoformat(),
+        }
+        b.update(kw)
+        return b
+
+    def test_services_are_public_with_safety_flag(self):
+        r = self.client.get("/api/services/")
+        self.assertEqual(r.status_code, 200)
+        flags = {s["name"]: s["safety_check"] for s in r.data}
+        self.assertTrue(flags["Brakes"])
+        self.assertFalse(flags["Oil service"])
+
+    def test_public_booking_is_tagged_and_flagged(self):
+        tech = Technician.objects.create(full_name="T", phone="1")
+        r = self.client.post("/api/requests/", self.body(technician=tech.pk), format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual((r.data["source"], r.data["status"], r.data["needs_technician_check"], r.data["technician"]),
+                         ("WEBSITE", "NEW", True, None))
+        ok = self.client.post("/api/requests/", self.body(service_type="Oil service"), format="json")
+        self.assertFalse(ok.data["needs_technician_check"])
+
+    def test_public_cannot_read_or_change_anything_else(self):
+        rid = self.client.post("/api/requests/", self.body(), format="json").data["id"]
+        self.assertEqual(self.client.get("/api/requests/").status_code, 401)
+        self.assertEqual(self.client.get(f"/api/requests/{rid}/").status_code, 401)
+        self.assertEqual(self.client.patch(f"/api/requests/{rid}/", {"status": "COMPLETED"}, format="json").status_code, 401)
+        self.assertEqual(self.client.delete(f"/api/requests/{rid}/").status_code, 401)
+
+    def test_booking_cannot_overwrite_existing_customer(self):
+        self.client.post("/api/requests/", self.body(), format="json")
+        evil = self.body()
+        evil["customer"].update(full_name="Impostor", phone="+254000")
+        self.assertEqual(self.client.post("/api/requests/", evil, format="json").status_code, 201)
+        c = Customer.objects.get(email="web@example.com")
+        self.assertEqual((c.full_name, c.phone), ("Web Customer", "+254733000000"))
+
+    def test_unknown_service_and_long_description_rejected(self):
+        self.assertEqual(self.client.post("/api/requests/", self.body(service_type="Teleport"), format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/requests/", self.body(description="x" * 2001), format="json").status_code, 400)
+
+    def test_public_booking_is_throttled(self):
+        codes = [self.client.post("/api/requests/", self.body(), format="json").status_code for _ in range(31)]
+        self.assertEqual(codes[:30], [201] * 30)
+        self.assertEqual(codes[30], 429)

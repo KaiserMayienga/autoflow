@@ -146,6 +146,8 @@ SHARED_PASSWORD = os.environ.get("SHARED_PASSWORD") or ("autoflow" if DEBUG else
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["workshop.auth.SharedTokenAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["workshop.auth.HasAccessToken"],
+    "DEFAULT_THROTTLE_RATES": {"booking": "30/hour"},  # per client IP, public bookings only
+    "NUM_PROXIES": 1,  # PythonAnywhere sits behind one proxy; use X-Forwarded-For for the client IP
 }
 STATIC_ROOT = BASE_DIR / "staticfiles"
 if not DEBUG:

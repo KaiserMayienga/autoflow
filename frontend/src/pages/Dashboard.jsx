@@ -112,7 +112,10 @@ export default function Dashboard() {
                   <td>{r.customer.phone}</td>
                   <td>{r.vehicle.make} {r.vehicle.model} <span className="text-muted">({r.vehicle.year})</span></td>
                   <td>{r.vehicle.registration}</td>
-                  <td>{r.service_type}<div className="small text-muted">{r.description}</div></td>
+                  <td>{r.service_type}
+                    {r.needs_technician_check && <span className="badge bg-danger ms-1">Safety check</span>}
+                    {r.source === "WEBSITE" && <span className="badge bg-info text-dark ms-1">Web</span>}
+                    <div className="small text-muted">{r.description}</div></td>
                   <td>{r.appointment_date}</td>
                   <td>{r.technician_name || <span className="text-muted">Unassigned</span>}</td>
                   <td><StatusBadge status={r.status} /></td>

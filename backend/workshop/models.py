@@ -4,16 +4,20 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 SERVICES = [
-    ("General Maintenance", "Routine servicing and inspection to keep your vehicle road-ready."),
-    ("Oil & Filter Change", "Engine oil and filter replacement with the correct grade."),
-    ("Brake Service", "Pad, disc and brake-fluid inspection and replacement."),
-    ("Tyre & Wheel Care", "Tyre fitting, balancing, rotation and wheel alignment."),
-    ("Engine Diagnostics", "Fault-code scanning and engine performance checks."),
-    ("Suspension & Steering", "Shocks, bushes, steering rack and handling issues."),
-    ("Air Conditioning", "A/C inspection, regas and repairs."),
-    ("Battery & Electrical", "Battery testing, alternator, starter and wiring faults."),
-    ("Other", "Anything else - describe the problem and we will advise."),
+    {"name": "Brakes", "description": "Pads, rotors and brake-fluid inspection and replacement.", "safety_check": True},
+    {"name": "EV charging", "description": "Charging port faults and high-voltage safety checks.", "safety_check": True},
+    {"name": "Urgent check", "description": "Warning lights (including ABS), smoke or leaks.", "safety_check": True},
+    {"name": "Oil service", "description": "Engine oil and filter replacement.", "safety_check": False},
+    {"name": "Battery", "description": "Battery testing and replacement.", "safety_check": False},
+    {"name": "Air conditioning", "description": "Recharge and leak test.", "safety_check": False},
+    {"name": "Alignment", "description": "Wheel alignment and tyre checks.", "safety_check": False},
+    {"name": "Diagnostics", "description": "OBD-II fault-code scan.", "safety_check": False},
+    {"name": "Headlights", "description": "LED headlight upgrade.", "safety_check": False},
+    {"name": "Dashcam", "description": "Dashcam supply and installation.", "safety_check": False},
+    {"name": "General maintenance", "description": "Routine servicing and inspection.", "safety_check": False},
+    {"name": "Other", "description": "Anything else - describe the problem and we will advise.", "safety_check": False},
 ]
+SERVICE_BY_NAME = {s["name"]: s for s in SERVICES}  # safety_check=True jobs must be reviewed by a technician first
 
 
 class Customer(models.Model):
@@ -50,6 +54,13 @@ class ServiceRequest(models.Model):
     description = models.TextField()
     appointment_date = models.DateField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
+
+    class Source(models.TextChoices):
+        STAFF = "STAFF", "Staff"
+        WEBSITE = "WEBSITE", "Website"
+
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.STAFF)
+    needs_technician_check = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

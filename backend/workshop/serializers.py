@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import SERVICES, Customer, InventoryItem, Invoice, PartUsage, ServiceRequest, Technician, Vehicle
+from .models import SERVICE_BY_NAME, Customer, InventoryItem, Invoice, PartUsage, ServiceRequest, Technician, Vehicle
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -41,8 +41,8 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = ServiceRequest
         fields = ["id", "customer", "vehicle", "service_type", "description",
-                  "appointment_date", "status", "status_display", "technician", "technician_name", "invoice_id", "created_at", "updated_at"]
-        read_only_fields = ["id", "created_at", "updated_at"]
+                  "appointment_date", "status", "status_display", "technician", "technician_name", "invoice_id", "source", "needs_technician_check", "created_at", "updated_at"]
+        read_only_fields = ["id", "source", "needs_technician_check", "created_at", "updated_at"]
 
     def get_invoice_id(self, obj):
         inv = getattr(obj, "invoice", None)
@@ -52,8 +52,13 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
         return obj.technician.full_name if obj.technician else None
 
     def validate_service_type(self, value):
-        if value not in [name for name, _ in SERVICES]:
+        if value not in SERVICE_BY_NAME:
             raise serializers.ValidationError("Select a valid service.")
+        return value
+
+    def validate_description(self, value):
+        if len(value) > 2000:
+            raise serializers.ValidationError("Description is too long (2000 characters max).")
         return value
 
     def validate_appointment_date(self, value):
@@ -67,16 +72,17 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
         v = validated_data.pop("vehicle")
         validated_data.pop("status", None)  # new requests always start as NEW
         customer = Customer.objects.filter(email__iexact=c["email"]).first()
-        if customer:
-            customer.full_name, customer.phone = c["full_name"], c["phone"]
-            customer.save()
-        else:
+        if not customer:  # never overwrite an existing customer's details from a booking: the endpoint can be public
             customer = Customer.objects.create(**c)
         vehicle, _ = Vehicle.objects.get_or_create(
             customer=customer, registration=v["registration"],
             defaults={k: v[k] for k in ("make", "model", "year")},
         )
-        return ServiceRequest.objects.create(vehicle=vehicle, **validated_data)
+        return ServiceRequest.objects.create(
+            vehicle=vehicle,
+            needs_technician_check=SERVICE_BY_NAME[validated_data["service_type"]]["safety_check"],
+            **validated_data,
+        )
 
     def update(self, instance, validated_data):
         validated_data.pop("customer", None)  # nested records are not editable here
